@@ -42,7 +42,8 @@ BUCKETS: List[str] = [
     'kleros-token-list',
     'v2-logs',
     'atlas-logs',
-    'kleros-scout'
+    'kleros-scout',
+    'foresight'
 ]
 
 
