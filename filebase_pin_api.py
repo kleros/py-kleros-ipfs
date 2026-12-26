@@ -24,6 +24,9 @@ load_dotenv()
 # Define constants
 PIN_API_URL = "https://api.filebase.io/v1/ipfs/pins"
 DATE_STR_FORMAT_API = "%Y-%m-%dT%H:%M:%SZ"
+# `after` is exclusive and has a resolution of one second, so a pin listed after a query but
+# created in the last second it read would never be returned. Each run re-reads this much.
+CURSOR_OVERLAP = timedelta(minutes=1)
 # Kleros IPFS addresses
 # TODO: Check if the addresses are still valid
 ORIGINS: List[str] = [
@@ -369,7 +372,7 @@ class FilebasePinAPI():
 
         # Define a very old date as the default initial date.
         before: datetime = pin_set["first_date"]
-        after: datetime = pin_set["last_date"]
+        after: datetime = pin_set["last_date"] - CURSOR_OVERLAP
         # Loop for after
         pin_set = self._loop_get_list(pin_set=pin_set, bucket_name=bucket_name,
                                       after_before_key="after", date=after, filepath=filepath)
