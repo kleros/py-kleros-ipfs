@@ -2,6 +2,7 @@
 import os
 import tempfile
 import unittest
+from datetime import datetime
 from unittest.mock import MagicMock, patch
 
 os.environ.setdefault("FILEBASE_TOKEN_KLEROS", "test-token")
@@ -75,6 +76,42 @@ class GetFileTests(unittest.TestCase):
         import requests
         error = requests.exceptions.HTTPError(response=response)
         return error
+
+
+class GetAllCidsTests(unittest.TestCase):
+    def setUp(self):
+        self.tmpdir = tempfile.mkdtemp()
+        self.filepath = os.path.join(self.tmpdir, "pins.json")
+        self.api = FilebasePinAPI(log_filepath=os.path.join(self.tmpdir, "test.log"))
+        self.pins = {}
+
+    def _fake_get(self, _url, params, **_kwargs):
+        """Like Filebase: `after` and `before` are exclusive, newest pin first."""
+        after, before = (
+            datetime.fromisoformat(params[key]) if params.get(key) else None
+            for key in ("after", "before"))
+        found = sorted(
+            ((created, cid) for cid, created in self.pins.items()
+             if (after is None or datetime.fromisoformat(created) > after)
+             and (before is None or datetime.fromisoformat(created) < before)),
+            reverse=True)
+        response = MagicMock(status_code=200)
+        response.json.return_value = {
+            "count": len(found),
+            "results": [{"created": created, "pin": {"cid": cid}}
+                        for created, cid in found[:params["limit"]]]}
+        return response
+
+    def test_pin_listed_late_in_the_last_second_read_is_not_skipped(self):
+        with patch("filebase_pin_api.requests.get", side_effect=self._fake_get):
+            self.pins["QmFirst"] = "2026-06-29T09:00:15+00:00"
+            self.api.get_all_cids("kleros", self.filepath)
+
+            # Created in the second the first run stopped at, but after its query.
+            self.pins["QmSameSecond"] = "2026-06-29T09:00:15+00:00"
+            cids = self.api.get_all_cids("kleros", self.filepath)
+
+        self.assertCountEqual(cids, ["QmFirst", "QmSameSecond"])
 
 
 class DeleteFromFilebaseTests(unittest.TestCase):
